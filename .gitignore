@@ -1,0 +1,35 @@
+
+# Dataset and medical imaging files
+dataset/
+*.nii
+*.nii.gz
+*.nrrd
+*.mha
+*.mhd
+
+# Python environments
+.venv/
+.venv311/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.log
+
+# Large generated outputs
+models/
+checkpoints/
