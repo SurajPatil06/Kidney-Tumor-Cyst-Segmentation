@@ -1,20 +1,10 @@
 # KiTS23: 3D Kidney, Tumor and Cyst Segmentation
 
-## 1. Project Overview
+## Project Overview
 
-The objective of this project is to develop a 3D deep learning model for multi-class segmentation of kidneys, tumors, and cysts from CT scans using the KiTS23 dataset.
+This project aims to develop a deep learning model for multi-class segmentation of kidneys, tumors, and cysts from CT scans using the KiTS23 dataset.
 
-The long-term goal is to build a model that achieves competitive performance against existing KiTS23 segmentation approaches.
-
-## 2. Dataset
-
-**Dataset:** KiTS23 (Kidney Tumor Segmentation Challenge 2023)
-
-- 489 labeled training cases available locally.
-- CT scans: `imaging.nii.gz`
-- Segmentation masks: `segmentation.nii.gz`
-
-### Segmentation Labels
+The objective is to build a 3D segmentation model that identifies four classes:
 
 | Label | Class |
 |---|---|
@@ -23,70 +13,186 @@ The long-term goal is to build a model that achieves competitive performance aga
 | 2 | Tumor |
 | 3 | Cyst |
 
-### Dataset Audit
+Our initial approach is a four-class 3D U-Net. More advanced architectures and alternative segmentation pipelines may be explored later.
 
-- 489 CT scans found.
-- 489 segmentation masks found.
-- 489 complete image-mask pairs.
-- Zero image-mask shape mismatches.
-- All four label values are represented.
-- 248 patients contain cyst annotations.
+## Dataset
 
-## 3. Proposed Modeling Approach
+- Dataset: KiTS23
+- Labeled training cases: 489
+- CT scans: 489
+- Segmentation masks: 489
+- Image-mask pairs: 489
+- Cyst-positive cases: 248
 
-The initial modeling approach is based on 3D U-Net architectures.
+Each patient contains:
+- `imaging.nii.gz`
+- `segmentation.nii.gz`
 
-Models to investigate:
+## Project Structure
 
-1. A single multi-class 3D U-Net.
-2. Three separate binary 3D U-Nets for kidney, tumor, and cyst segmentation.
-3. nnU-Net as a benchmark.
+```text
+KiTS23-Project/
+│
+├── scripts/
+│   ├── 01_dataset_audit.py
+│   ├── 02_analyze_volumes.py
+│   ├── 03_investigate_outliers.py
+│   ├── 04_visualize_intensity_outliers.py
+│   ├── 04_full_3d_outlier_analysis.py
+│   ├── 05_preprocess_data.py
+│   ├── 06_validate_preprocessed.py
+│   ├── 07_create_splits.py
+│   └── 08_test_patch_sampler.py
+│
+├── analysis/
+│   └── sample_patches/
+│
+├── splits/
+│   ├── train.csv
+│   └── val.csv
+│
+├── preprocessed/
+│   └── case_XXXXX/
+│       ├── imaging_preprocessed.nii.gz
+│       └── segmentation.nii.gz
+│
+├── README.md
+└── .gitignore
+```
 
-Model selection will be based on validation performance, including Dice and Surface Dice metrics.
+*Note: Dataset and analysis directories may be excluded from Git if they contain large generated files.*
 
-## 4. Completed Work
+## Data Analysis
 
-### Dataset Investigation
-- Downloaded and organized the labeled KiTS23 data.
-- Audited CT and segmentation file availability.
-- Verified image-mask shape compatibility.
-- Checked image-mask affine alignment.
-- Checked NIfTI intensity scaling parameters.
-- Analyzed voxel spacing, image orientation, and CT intensity distributions.
-- Identified unusual low and high CT intensity values.
+Initial analysis was performed on 120 patients, followed by a complete dataset audit covering all 489 labeled cases.
 
-### Intensity Investigation
-- Examined four representative 3D CT cases through slice visualizations.
-- Observed low-intensity outliers mainly near the scan boundaries.
-- Checked overlap with segmentation annotations on selected slices.
-- Found no outlier overlap with annotations on those selected slices.
+### Dataset integrity
 
-## 5. Current Work
+- 489 CT scans and 489 segmentation masks found.
+- All image-mask shapes matched.
+- All image-mask affine matrices matched.
+- NIfTI scaling slope and intercept were verified.
+- No non-finite CT values were found in the audit.
 
-**Full 3D intensity outlier analysis across all 489 patients.**
+### Voxel spacing
 
-The analysis will measure:
+The dataset has anisotropic voxel spacing:
 
-- Total low-intensity outlier voxels below -1024 HU.
-- Total high-intensity outlier voxels above 3071 HU.
-- Estimated inside-body and outside-body outlier percentages.
-- Outlier overlap with kidney, tumor, and cyst annotations.
+- First axis: mean approximately 3.36 mm.
+- Second axis: mean approximately 0.80 mm.
+- Third axis: mean approximately 0.80 mm.
 
-The purpose is to determine whether intensity clipping is appropriate before model training.
+### Class imbalance
 
-## 6. Next Steps
+Full-dataset voxel counts:
 
-1. Complete full 3D outlier analysis.
-2. Validate the estimated body masks.
-3. Decide CT intensity clipping and normalization methods.
-4. Analyze class imbalance and foreground distributions.
-5. Create patient-level training, validation, and test splits.
-6. Implement the first 3D U-Net baseline.
-7. Train and evaluate the model.
-8. Compare alternative architectures and improve performance.
+| Class | Voxel count | Percentage |
+|---|---:|---:|
+| Background | 24,799,091,219 | 99.171% |
+| Kidney | 157,959,782 | 0.632% |
+| Tumor | 45,661,388 | 0.183% |
+| Cyst | 3,766,459 | 0.015% |
 
-## 7. Project Status
+Cysts are particularly underrepresented, making class-aware sampling and suitable segmentation losses important.
 
-**Current stage:** Dataset analysis and preprocessing investigation.
+## Preprocessing
 
-No segmentation model has been trained yet.
+All 489 patients have been preprocessed.
+
+The selected intensity preprocessing pipeline is:
+
+1. Clip CT intensities to [-1024, 3071].
+2. Normalize intensities to [0, 1].
+3. Save preprocessed CT volumes as float32.
+4. Preserve segmentation labels as uint8.
+5. Preserve image geometry and verify image-mask alignment.
+
+The preprocessing pipeline is implemented in:
+
+`05_preprocess_data.py`
+
+## Preprocessing Validation
+
+All 489 preprocessed patients passed validation.
+
+| Validation check | Result |
+|---|---:|
+| Expected patients | 489 |
+| Found patients | 489 |
+| Valid image-mask pairs | 489 |
+| Missing files | 0 |
+| Shape mismatches | 0 |
+| Affine mismatches | 0 |
+| Invalid intensity volumes | 0 |
+| Non-finite image volumes | 0 |
+| Invalid label volumes | 0 |
+
+## Training and Validation Split
+
+A patient-level 80:20 split was created, stratified by cyst presence.
+
+| Split | Patients | Cyst-positive | Cyst-negative |
+|---|---:|---:|---:|
+| Training | 391 | 198 | 193 |
+| Validation | 98 | 50 | 48 |
+| Total | 489 | 248 | 241 |
+
+The split files are stored in `splits/`.
+
+## Patch Sampling
+
+Because complete 3D CT volumes are computationally expensive, the initial training approach uses smaller 3D patches.
+
+Initial patch dimensions:
+
+`32 × 96 × 96`
+
+Class-aware sampling is being developed to increase exposure to kidney, tumor, and cyst regions during training.
+
+A preliminary patch extraction test successfully extracted patches centered on background, kidney, tumor, and cyst voxels.
+
+## Current Model
+
+**Next development milestone: Four-class 3D U-Net**
+
+Planned configuration:
+
+- Input channels: 1
+- Output channels: 4
+- Architecture: 3D U-Net
+- Loss: Dice Loss + Cross Entropy
+- Optimizer: Adam
+- Training: Patch-based
+- Evaluation: Class-wise Dice score
+
+## Evaluation
+
+Due to severe class imbalance, ordinary voxel accuracy will not be used as the primary evaluation metric.
+
+The main evaluation measures will include:
+
+- Dice Similarity Coefficient (DSC)
+- Class-wise segmentation performance
+- Surface Dice, where applicable
+- Visual inspection of predicted masks
+
+## Current Progress
+
+- [x] Dataset acquisition and organization
+- [x] Dataset structure audit
+- [x] CT intensity analysis
+- [x] Outlier investigation
+- [x] Preprocessing of 489 patients
+- [x] Preprocessed dataset validation
+- [x] Patient-level train/validation split
+- [x] Initial class-aware patch extraction test
+- [ ] PyTorch 3D U-Net implementation
+- [ ] Model training
+- [ ] Validation and evaluation
+- [ ] Advanced model experiments
+
+## Research Goal
+
+Develop a reliable 3D deep learning segmentation model for kidney, tumor, and cyst identification, with the longer-term goal of achieving competitive performance on KiTS23 evaluation metrics.
+
+The official first-place benchmark shown in our project analysis has an average Dice of 0.835 and average Surface Dice of 0.723. These are reference targets, not results achieved by this project.
