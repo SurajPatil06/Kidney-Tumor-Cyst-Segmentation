@@ -1,10 +1,10 @@
-# KiTS23: 3D Kidney, Tumor and Cyst Segmentation
+# KiTS23: 3D Kidney Tumor and Cyst Segmentation
 
 ## Project Overview
 
-This project aims to develop a deep learning model for multi-class segmentation of kidneys, tumors, and cysts from CT scans using the KiTS23 dataset.
+This project develops a 3D deep learning-based multi-class segmentation model to identify kidneys, tumors, and cysts from CT scans using the KiTS23 dataset.
 
-The objective is to build a 3D segmentation model that identifies four classes:
+The objective is to build a 3D U-Net model that predicts four classes:
 
 | Label | Class |
 |---|---|
@@ -13,186 +13,136 @@ The objective is to build a 3D segmentation model that identifies four classes:
 | 2 | Tumor |
 | 3 | Cyst |
 
-Our initial approach is a four-class 3D U-Net. More advanced architectures and alternative segmentation pipelines may be explored later.
-
 ## Dataset
 
 - Dataset: KiTS23
-- Labeled training cases: 489
-- CT scans: 489
-- Segmentation masks: 489
-- Image-mask pairs: 489
-- Cyst-positive cases: 248
+- Usable labelled cases: 489
+- Training cases: 391
+- Validation cases: 98
+- Input modality: 3D CT scans
+- Image format: NIfTI (`.nii.gz`)
+- Segmentation format: NIfTI (`.nii.gz`)
 
-Each patient contains:
-- `imaging.nii.gz`
-- `segmentation.nii.gz`
+The dataset was audited to check image-mask pairs, dimensions, affine information, voxel intensities, and segmentation labels.
+
+## Data Preprocessing
+
+The following preprocessing steps were performed:
+
+1. Loaded CT scans and segmentation masks.
+2. Checked image and mask dimensions and affine consistency.
+3. Clipped CT intensities to the range [-1024, 3071] HU.
+4. Normalized CT intensities to [0, 1].
+5. Preserved segmentation labels as integer values.
+6. Created patient-level training and validation splits.
+
+## Model Architecture
+
+A compact 3D U-Net was implemented using PyTorch.
+
+Architecture details:
+
+- Input: Single-channel 3D CT patches.
+- Output: Four segmentation classes.
+- Encoder-decoder structure.
+- 3D convolution layers.
+- Group Normalization.
+- ReLU activation.
+- Max pooling and transposed convolution.
+- Skip connections between encoder and decoder.
+- Total parameters: Approximately 350,836.
+
+**Patch size:** 32 × 96 × 96 voxels.
+
+**Prediction:** 3D sliding-window inference with 50% overlap and majority voting.
+
+## Experiments
+
+Several experiments were conducted to investigate class imbalance and improve segmentation performance.
+
+| Experiment | Main modification | Best validation mean Dice |
+|---|---|---:|
+| Experiment 1 | Baseline Dice + Cross Entropy | 0.0100 |
+| Experiment 2 | Modified class-aware patch sampling | 0.1391 |
+| Experiment 3 | Weighted Cross Entropy + Dice Loss | 0.1645 |
+| Experiment 4 | Focal Tversky Loss | 0.0278 |
+| Experiment 5 | Weighted Cross Entropy + Focal Tversky | 0.1638 |
+
+Experiment 3 achieved the best result among these initial five-patient experiment comparisons.
+
+The experiments helped identify the importance of class-aware sampling and loss functions for imbalanced medical segmentation data.
+
+## Final Model Training and Results
+
+After the preliminary experiments, the selected 3D U-Net pipeline was trained for 20 epochs and evaluated on the complete 98-patient validation set.
+
+### Final Validation Metrics
+
+| Class | Dice Score |
+|---|---:|
+| Kidney | 0.6223 |
+| Tumor | 0.1029 |
+| Cyst | 0.0000 |
+| **Mean Dice** | **0.2417** |
+
+The model achieved its strongest segmentation performance for kidneys. Tumor segmentation remains challenging, while cyst segmentation requires further improvement.
+
+These results indicate that class imbalance and the difficulty of identifying smaller structures remain important challenges.
 
 ## Project Structure
 
 ```text
-KiTS23-Project/
+KiTS23/
 │
 ├── scripts/
-│   ├── 01_dataset_audit.py
-│   ├── 02_analyze_volumes.py
-│   ├── 03_investigate_outliers.py
-│   ├── 04_visualize_intensity_outliers.py
-│   ├── 04_full_3d_outlier_analysis.py
-│   ├── 05_preprocess_data.py
-│   ├── 06_validate_preprocessed.py
-│   ├── 07_create_splits.py
-│   └── 08_test_patch_sampler.py
+│   └── 09_unet3d.py
 │
-├── analysis/
-│   └── sample_patches/
-│
+├── models/
+├── experiments/
 ├── splits/
-│   ├── train.csv
-│   └── val.csv
+├── visualizations/
 │
-├── preprocessed/
-│   └── case_XXXXX/
-│       ├── imaging_preprocessed.nii.gz
-│       └── segmentation.nii.gz
+├── checkpoints/
+│   └── final_training/
 │
+├── training_history.csv
 ├── README.md
-└── .gitignore
+└── requirements.txt
 ```
 
-*Note: Dataset and analysis directories may be excluded from Git if they contain large generated files.*
+*The exact folder structure may vary depending on the current development files.*
 
-## Data Analysis
+## Technologies Used
 
-Initial analysis was performed on 120 patients, followed by a complete dataset audit covering all 489 labeled cases.
-
-### Dataset integrity
-
-- 489 CT scans and 489 segmentation masks found.
-- All image-mask shapes matched.
-- All image-mask affine matrices matched.
-- NIfTI scaling slope and intercept were verified.
-- No non-finite CT values were found in the audit.
-
-### Voxel spacing
-
-The dataset has anisotropic voxel spacing:
-
-- First axis: mean approximately 3.36 mm.
-- Second axis: mean approximately 0.80 mm.
-- Third axis: mean approximately 0.80 mm.
-
-### Class imbalance
-
-Full-dataset voxel counts:
-
-| Class | Voxel count | Percentage |
-|---|---:|---:|
-| Background | 24,799,091,219 | 99.171% |
-| Kidney | 157,959,782 | 0.632% |
-| Tumor | 45,661,388 | 0.183% |
-| Cyst | 3,766,459 | 0.015% |
-
-Cysts are particularly underrepresented, making class-aware sampling and suitable segmentation losses important.
-
-## Preprocessing
-
-All 489 patients have been preprocessed.
-
-The selected intensity preprocessing pipeline is:
-
-1. Clip CT intensities to [-1024, 3071].
-2. Normalize intensities to [0, 1].
-3. Save preprocessed CT volumes as float32.
-4. Preserve segmentation labels as uint8.
-5. Preserve image geometry and verify image-mask alignment.
-
-The preprocessing pipeline is implemented in:
-
-`05_preprocess_data.py`
-
-## Preprocessing Validation
-
-All 489 preprocessed patients passed validation.
-
-| Validation check | Result |
-|---|---:|
-| Expected patients | 489 |
-| Found patients | 489 |
-| Valid image-mask pairs | 489 |
-| Missing files | 0 |
-| Shape mismatches | 0 |
-| Affine mismatches | 0 |
-| Invalid intensity volumes | 0 |
-| Non-finite image volumes | 0 |
-| Invalid label volumes | 0 |
-
-## Training and Validation Split
-
-A patient-level 80:20 split was created, stratified by cyst presence.
-
-| Split | Patients | Cyst-positive | Cyst-negative |
-|---|---:|---:|---:|
-| Training | 391 | 198 | 193 |
-| Validation | 98 | 50 | 48 |
-| Total | 489 | 248 | 241 |
-
-The split files are stored in `splits/`.
-
-## Patch Sampling
-
-Because complete 3D CT volumes are computationally expensive, the initial training approach uses smaller 3D patches.
-
-Initial patch dimensions:
-
-`32 × 96 × 96`
-
-Class-aware sampling is being developed to increase exposure to kidney, tumor, and cyst regions during training.
-
-A preliminary patch extraction test successfully extracted patches centered on background, kidney, tumor, and cyst voxels.
-
-## Current Model
-
-**Next development milestone: Four-class 3D U-Net**
-
-Planned configuration:
-
-- Input channels: 1
-- Output channels: 4
-- Architecture: 3D U-Net
-- Loss: Dice Loss + Cross Entropy
-- Optimizer: Adam
-- Training: Patch-based
-- Evaluation: Class-wise Dice score
-
-## Evaluation
-
-Due to severe class imbalance, ordinary voxel accuracy will not be used as the primary evaluation metric.
-
-The main evaluation measures will include:
-
-- Dice Similarity Coefficient (DSC)
-- Class-wise segmentation performance
-- Surface Dice, where applicable
-- Visual inspection of predicted masks
+- Python
+- PyTorch
+- MONAI / medical imaging tools
+- NumPy
+- NiBabel
+- Matplotlib
+- 3D U-Net
+- NIfTI medical imaging format
 
 ## Current Progress
 
-- [x] Dataset acquisition and organization
-- [x] Dataset structure audit
-- [x] CT intensity analysis
-- [x] Outlier investigation
-- [x] Preprocessing of 489 patients
-- [x] Preprocessed dataset validation
-- [x] Patient-level train/validation split
-- [x] Initial class-aware patch extraction test
-- [ ] PyTorch 3D U-Net implementation
-- [ ] Model training
-- [ ] Validation and evaluation
-- [ ] Advanced model experiments
+- [x] Dataset audit and validation
+- [x] CT preprocessing
+- [x] Patient-level train-validation split
+- [x] 3D U-Net implementation
+- [x] Preliminary experiments
+- [x] Final model training
+- [x] Full validation evaluation
+- [x] Training history and visualization
+- [x] Local Streamlit demonstration application
 
-## Research Goal
+## Future Improvements
 
-Develop a reliable 3D deep learning segmentation model for kidney, tumor, and cyst identification, with the longer-term goal of achieving competitive performance on KiTS23 evaluation metrics.
+- Improve tumor and cyst segmentation.
+- Investigate more effective loss functions for rare classes.
+- Explore larger 3D architectures such as nnU-Net and MedNeXt.
+- Improve inference and visualization.
+- Compare results against established KiTS23 benchmarks.
 
-The official first-place benchmark shown in our project analysis has an average Dice of 0.835 and average Surface Dice of 0.723. These are reference targets, not results achieved by this project.
+## Disclaimer
+
+This project is an academic research and learning project. Its segmentation outputs are experimental and are not intended for clinical diagnosis or medical decision-making.
