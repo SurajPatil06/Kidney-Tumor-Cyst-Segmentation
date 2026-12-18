@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-This project aims to develop a 3D deep learning-based multi-class segmentation model to identify kidneys, tumors, and cysts from CT scans using the KiTS23 dataset.
+This project aims to develop a deep learning model for multi-class segmentation of kidneys, tumors, and cysts from CT scans using the KiTS23 dataset.
 
-The model predicts four classes:
+The objective is to build a 3D segmentation model that identifies four classes:
 
 | Label | Class |
 |---|---|
@@ -13,20 +13,18 @@ The model predicts four classes:
 | 2 | Tumor |
 | 3 | Cyst |
 
-Our initial architecture is a four-class 3D U-Net. The project focuses on addressing severe class imbalance and improving segmentation performance for smaller structures, particularly tumors and cysts.
+Our initial approach is a four-class 3D U-Net. More advanced architectures and alternative segmentation pipelines may be explored later.
 
 ## Dataset
 
-- **Dataset:** KiTS23
-- **Labeled cases:** 489
-- **CT scans:** 489
-- **Segmentation masks:** 489
-- **Valid image-mask pairs:** 489
-- **Cyst-positive cases:** 248
-- **Cyst-negative cases:** 241
+- Dataset: KiTS23
+- Labeled training cases: 489
+- CT scans: 489
+- Segmentation masks: 489
+- Image-mask pairs: 489
+- Cyst-positive cases: 248
 
 Each patient contains:
-
 - `imaging.nii.gz`
 - `segmentation.nii.gz`
 
@@ -44,15 +42,7 @@ KiTS23-Project/
 │   ├── 05_preprocess_data.py
 │   ├── 06_validate_preprocessed.py
 │   ├── 07_create_splits.py
-│   ├── 08_test_patch_sampler.py
-│   ├── 09_unet3d.py
-│   ├── 10_visualize_predictions.py
-│   ├── 11_diagnose_training.py
-│   ├── 12_experiment3.py
-│   ├── 13_experiment4.py
-│   ├── 14_experiment5.py
-│   ├── 15_diagnose_experiments.py
-│   └── 16_final_train.py
+│   └── 08_test_patch_sampler.py
 │
 ├── analysis/
 │   └── sample_patches/
@@ -66,43 +56,35 @@ KiTS23-Project/
 │       ├── imaging_preprocessed.nii.gz
 │       └── segmentation.nii.gz
 │
-├── checkpoints/
-│   ├── experiment_3/
-│   ├── experiment_5/
-│   └── final_training/
-│
 ├── README.md
 └── .gitignore
 ```
 
-*Note: Large datasets, checkpoints, and generated outputs are excluded from Git where appropriate.*
+*Note: Dataset and analysis directories may be excluded from Git if they contain large generated files.*
 
 ## Data Analysis
 
-Initial exploratory analysis was performed on 120 patients, followed by a complete dataset audit covering all 489 labeled cases.
+Initial analysis was performed on 120 patients, followed by a complete dataset audit covering all 489 labeled cases.
 
-### Dataset Integrity
+### Dataset integrity
 
 - 489 CT scans and 489 segmentation masks found.
 - All image-mask shapes matched.
 - All image-mask affine matrices matched.
-- NIfTI scaling slope and intercept were checked.
-- No non-finite CT values were found.
-- No invalid segmentation labels were found.
+- NIfTI scaling slope and intercept were verified.
+- No non-finite CT values were found in the audit.
 
-### Voxel Spacing
+### Voxel spacing
 
 The dataset has anisotropic voxel spacing:
 
-| Axis | Mean spacing |
-|---|---:|
-| First axis | 3.36 mm |
-| Second axis | 0.80 mm |
-| Third axis | 0.80 mm |
+- First axis: mean approximately 3.36 mm.
+- Second axis: mean approximately 0.80 mm.
+- Third axis: mean approximately 0.80 mm.
 
-### Class Imbalance
+### Class imbalance
 
-Full-dataset voxel distribution:
+Full-dataset voxel counts:
 
 | Class | Voxel count | Percentage |
 |---|---:|---:|
@@ -111,25 +93,25 @@ Full-dataset voxel distribution:
 | Tumor | 45,661,388 | 0.183% |
 | Cyst | 3,766,459 | 0.015% |
 
-Tumors and cysts occupy a very small proportion of the total voxels. This makes class-aware sampling and suitable loss functions important for model training.
+Cysts are particularly underrepresented, making class-aware sampling and suitable segmentation losses important.
 
 ## Preprocessing
 
 All 489 patients have been preprocessed.
 
-The preprocessing pipeline includes:
+The selected intensity preprocessing pipeline is:
 
-1. Clipping CT intensities to [-1024, 3071] HU.
-2. Normalizing CT intensities to [0, 1].
-3. Saving preprocessed CT volumes as float32.
-4. Preserving segmentation labels as uint8.
-5. Preserving image geometry and verifying image-mask alignment.
+1. Clip CT intensities to [-1024, 3071].
+2. Normalize intensities to [0, 1].
+3. Save preprocessed CT volumes as float32.
+4. Preserve segmentation labels as uint8.
+5. Preserve image geometry and verify image-mask alignment.
 
-Preprocessing is implemented in:
+The preprocessing pipeline is implemented in:
 
 `05_preprocess_data.py`
 
-### Preprocessing Validation
+## Preprocessing Validation
 
 All 489 preprocessed patients passed validation.
 
@@ -159,125 +141,40 @@ The split files are stored in `splits/`.
 
 ## Patch Sampling
 
-Full 3D CT volumes are computationally expensive to process. Therefore, the model uses patch-based training.
+Because complete 3D CT volumes are computationally expensive, the initial training approach uses smaller 3D patches.
 
-- Patch dimensions: `32 × 96 × 96`
-- Batch size: `1`
-- Class-aware patch sampling
-- Sampling probabilities:
+Initial patch dimensions:
 
-| Class | Sampling probability |
-|---|---:|
-| Background | 0.50 |
-| Kidney | 0.25 |
-| Tumor | 0.15 |
-| Cyst | 0.10 |
+`32 × 96 × 96`
 
-The patch sampler was tested to verify extraction around background, kidney, tumor, and cyst voxels.
+Class-aware sampling is being developed to increase exposure to kidney, tumor, and cyst regions during training.
 
-## Model Architecture
+A preliminary patch extraction test successfully extracted patches centered on background, kidney, tumor, and cyst voxels.
 
-The initial model is a compact four-class 3D U-Net implemented using PyTorch.
+## Current Model
 
-| Component | Configuration |
-|---|---|
-| Architecture | 3D U-Net |
-| Input channels | 1 |
-| Output channels | 4 |
-| Parameters | 350,836 |
-| Input patch | 32 × 96 × 96 |
-| Normalization | Group Normalization |
-| Activation | ReLU |
-| Optimizer | AdamW |
-| Inference | Sliding-window prediction |
+**Next development milestone: Four-class 3D U-Net**
 
-The model uses encoder and decoder blocks with skip connections to preserve spatial information.
+Planned configuration:
 
-Implementation:
-
-`09_unet3d.py`
-
-## Model Experiments
-
-Five training experiments were conducted to investigate the effect of patch sampling and loss functions.
-
-All experiments used the same compact 3D U-Net architecture and the same patient-level data split.
-
-| Experiment | Loss function | Main change |
-|---|---|---|
-| Experiment 1 | Dice + Cross Entropy | Initial baseline |
-| Experiment 2 | Dice + Cross Entropy | Modified patch sampling |
-| Experiment 3 | Weighted Cross Entropy + Dice | Added class weights |
-| Experiment 4 | Focal Tversky | Tested Focal Tversky loss alone |
-| Experiment 5 | Weighted Cross Entropy + Focal Tversky | Combined loss functions |
-
-### Experiment Results
-
-Best reported validation mean Dice for each experiment:
-
-| Experiment | Best Mean Dice |
-|---|---:|
-| Experiment 1 | 0.0100 |
-| Experiment 2 | 0.1391 |
-| Experiment 3 | **0.1645** |
-| Experiment 4 | 0.0278 |
-| Experiment 5 | 0.1638 |
-
-*These results were obtained using the original validation configuration with five validation patients. They are preliminary results, not full-dataset evaluation results.*
-
-### Best Experiment: Experiment 3
-
-Experiment 3 achieved the highest reported validation mean Dice among the five experiments.
-
-Configuration:
-
-- Loss: Weighted Cross Entropy + Dice Loss
-- Class weights: `[0.25, 1.0, 3.0, 5.0]`
-- Learning rate: `0.0001`
-- Weight decay: `0.00001`
-- Epochs: `10`
-- Training batches per epoch: `200`
-- Validation patients: `5`
-
-Best validation result:
-
-| Metric | Dice |
-|---|---:|
-| Kidney | 0.4934 |
-| Tumor | 0.0000 |
-| Cyst | 0.0000 |
-| Mean | **0.1645** |
-
-Although kidney segmentation improved, tumor and cyst segmentation remain major challenges.
-
-### Diagnostic Analysis
-
-Additional diagnostics compared the Experiment 3 and Experiment 5 checkpoints.
-
-The analysis showed:
-
-- Both models produced very similar predictions.
-- Kidney regions were overpredicted.
-- Tumor predictions were extremely limited.
-- Cyst predictions were absent in the diagnostic evaluation.
-- Tumor and cyst voxels were frequently classified as background or kidney.
-
-These findings indicate that further improvements are required, especially for the minority classes.
+- Input channels: 1
+- Output channels: 4
+- Architecture: 3D U-Net
+- Loss: Dice Loss + Cross Entropy
+- Optimizer: Adam
+- Training: Patch-based
+- Evaluation: Class-wise Dice score
 
 ## Evaluation
 
-The primary evaluation metric is the Dice Similarity Coefficient (DSC).
+Due to severe class imbalance, ordinary voxel accuracy will not be used as the primary evaluation metric.
 
-Additional evaluation will include:
+The main evaluation measures will include:
 
-- Class-wise Dice scores.
-- Mean Dice score.
-- Ground-truth versus predicted voxel distributions.
-- Confusion matrices.
-- Visual comparison of predicted and ground-truth masks.
-- Surface Dice, where applicable.
-
-Because of severe class imbalance, overall voxel accuracy is not considered a sufficient measure of segmentation performance.
+- Dice Similarity Coefficient (DSC)
+- Class-wise segmentation performance
+- Surface Dice, where applicable
+- Visual inspection of predicted masks
 
 ## Current Progress
 
@@ -285,41 +182,17 @@ Because of severe class imbalance, overall voxel accuracy is not considered a su
 - [x] Dataset structure audit
 - [x] CT intensity analysis
 - [x] Outlier investigation
-- [x] Preprocessing of all 489 patients
+- [x] Preprocessing of 489 patients
 - [x] Preprocessed dataset validation
 - [x] Patient-level train/validation split
-- [x] Patch sampler implementation and testing
-- [x] PyTorch 3D U-Net implementation
-- [x] Baseline training
-- [x] Experiment 2: Modified patch sampling
-- [x] Experiment 3: Weighted Cross Entropy + Dice
-- [x] Experiment 4: Focal Tversky
-- [x] Experiment 5: Combined loss
-- [x] Prediction visualization and diagnostic analysis
-- [ ] Final U-Net training
-- [ ] Evaluation on all 98 validation patients
-- [ ] Further improvement of tumor and cyst segmentation
-- [ ] Advanced architecture experiments
-
-## Next Steps
-
-The next stage is final training using Experiment 3 as the starting configuration because it achieved the best reported validation mean Dice.
-
-The planned workflow is:
-
-1. Run the final training pipeline.
-2. Save the best and latest model checkpoints separately.
-3. Monitor training loss and validation Dice.
-4. Evaluate the selected checkpoint on all 98 validation patients.
-5. Analyze class-wise performance and prediction errors.
-6. Investigate improvements for tumor and cyst segmentation.
-
-The full validation evaluation will provide a more representative assessment than the earlier five-patient experiments.
+- [x] Initial class-aware patch extraction test
+- [ ] PyTorch 3D U-Net implementation
+- [ ] Model training
+- [ ] Validation and evaluation
+- [ ] Advanced model experiments
 
 ## Research Goal
 
-The long-term goal is to develop a reliable 3D deep learning model for kidney, tumor, and cyst segmentation from CT scans.
+Develop a reliable 3D deep learning segmentation model for kidney, tumor, and cyst identification, with the longer-term goal of achieving competitive performance on KiTS23 evaluation metrics.
 
-The official first-place benchmark referenced in our project analysis reports an average Dice of 0.835 and average Surface Dice of 0.723.
-
-These are external reference targets, not results achieved by this project. The current model is an experimental baseline, and further research and optimization are required to improve its performance.
+The official first-place benchmark shown in our project analysis has an average Dice of 0.835 and average Surface Dice of 0.723. These are reference targets, not results achieved by this project.
